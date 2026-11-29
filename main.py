@@ -510,6 +510,25 @@ def main():
     if back != data:
         print("error: entry.png verification failed: bytes differ", file=sys.stderr)
         return 1
+    # Post-write gate: validate the bytes just read back, without
+    # changing the image. Checks the PNG signature, the IHDR fields
+    # (1024x1024, 8-bit, truecolour) and the < 1 MiB size limit.
+    if back[:8] != b"\x89PNG\r\n\x1a\n":
+        print("error: gate assert failed: bad PNG signature", file=sys.stderr)
+        return 1
+    if len(back) < 33 or back[12:16] != b"IHDR":
+        print("error: gate assert failed: missing IHDR chunk", file=sys.stderr)
+        return 1
+    width, height, bit_depth, colour_type = struct.unpack(">IIBB", back[16:26])
+    if width != 1024 or height != 1024:
+        print("error: gate assert failed: IHDR size %dx%d, expected 1024x1024" % (width, height), file=sys.stderr)
+        return 1
+    if bit_depth != 8 or colour_type != 2:
+        print("error: gate assert failed: IHDR bit depth %d colour type %d, expected 8/2" % (bit_depth, colour_type), file=sys.stderr)
+        return 1
+    if len(back) >= 1024 * 1024:
+        print("error: gate assert failed: PNG size %d bytes, expected < 1 MiB" % len(back), file=sys.stderr)
+        return 1
     print("wrote %s (%d bytes)" % (mandatory, len(data)))
     return 0
 
