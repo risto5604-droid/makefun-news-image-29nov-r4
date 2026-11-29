@@ -398,6 +398,7 @@ def build_png():
         cv.outline(x, y, pw, ph, NAVY2)
         cv.rect(x, y, pw, 22, NAVY2)
         cv.text(x + 8, y + 5, title, WHITE, 2)
+        cv.text(x + pw - 8 - cv.text_w("29 NOV 2026", 1), y + 5, "29 NOV 2026", WHITE, 1)
         draw_scene(cv, i, x + 4, y + 26, pw - 8, 62)
         cv.text(x + 8, y + 94, sub, RED, 1)
         for j, ln in enumerate(lines):
