@@ -485,6 +485,8 @@ def main():
         return 1
     out_dir = os.environ.get("MAKEFUN_OUTPUT_DIR") or os.getcwd()
     mandatory = os.path.join(out_dir, "entry.png")
+    # Ensure the output directory exists so a missing target does not crash the program.
+    os.makedirs(out_dir, exist_ok=True)
     # Mandatory write first, fail loudly on failure.
     with open(mandatory, "wb") as f:
         f.write(data)
@@ -528,6 +530,30 @@ def main():
         return 1
     if len(back) >= 1024 * 1024:
         print("error: gate assert failed: PNG size %d bytes, expected < 1 MiB" % len(back), file=sys.stderr)
+        return 1
+    # Chunk-CRC verification: walk every chunk from offset 8, check
+    # each stored CRC against zlib.crc32(tag + data), and require the
+    # chunk sequence to be exactly IHDR, IDAT, IEND in that order.
+    offset = 8
+    tags = []
+    while offset < len(back):
+        if offset + 8 > len(back):
+            print("error: gate assert failed: truncated chunk header", file=sys.stderr)
+            return 1
+        length = struct.unpack(">I", back[offset:offset + 4])[0]
+        tag = back[offset + 4:offset + 8]
+        if offset + 12 + length > len(back):
+            print("error: gate assert failed: truncated %s chunk" % tag.decode("latin-1"), file=sys.stderr)
+            return 1
+        chunk_data = back[offset + 8:offset + 8 + length]
+        stored_crc = struct.unpack(">I", back[offset + 8 + length:offset + 12 + length])[0]
+        if stored_crc != (zlib.crc32(tag + chunk_data) & 0xFFFFFFFF):
+            print("error: gate assert failed: CRC mismatch in %s chunk" % tag.decode("latin-1"), file=sys.stderr)
+            return 1
+        tags.append(tag)
+        offset += 12 + length
+    if tags != [b"IHDR", b"IDAT", b"IEND"]:
+        print("error: gate assert failed: chunk sequence %r, expected [IHDR, IDAT, IEND]" % [t.decode("latin-1") for t in tags], file=sys.stderr)
         return 1
     print("wrote %s (%d bytes)" % (mandatory, len(data)))
     return 0
